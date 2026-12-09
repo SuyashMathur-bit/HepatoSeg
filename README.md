@@ -147,9 +147,9 @@ Grad-CAM is intended as an interpretability experiment, not as clinical validati
 - [x] Patient-level training and validation split
 - [x] 2D U-Net architecture implementation
 - [x] Initial training pipeline implementation
-- [ ] Complete model training and tuning
-- [ ] Prediction visualization
-- [ ] Dice and IoU evaluation
+- [x] Complete model training and tuning
+- [x] Prediction visualization
+- [x] Dice and IoU evaluation
 - [ ] Grad-CAM explainability implementation
 
 ## Future Improvements
