@@ -1,168 +1,293 @@
-# HepatoSeg
-### Explainable AI for Liver and Tumor Segmentation Using CT Images
+# HeptatoSeg — Liver and Tumor Segmentation Using Deep Learning
 
-HepatoSeg is a deep learning project focused on segmenting the liver and liver tumors from CT scan images using a **2D U-Net architecture**. The project explores medical image segmentation with PyTorch, image preprocessing, pixel-level classification, and explainable AI techniques.
+**HeptatoSeg** is a deep learning project focused on automated liver and liver tumor segmentation from CT scan images using a multi-class U-Net architecture built with PyTorch.
 
-The goal is to develop a segmentation pipeline that identifies liver and tumor regions in CT images and makes model predictions easier to inspect and understand.
+The project explores medical image preprocessing, 2D semantic segmentation, class imbalance handling, patient-wise validation, and model evaluation, with a particular focus on improving tumor segmentation performance.
 
-## Project Overview
+> **Project Status:** Active Development  
+> **Framework:** PyTorch  
+> **Model:** 2D U-Net  
+> **Task:** Multi-class Medical Image Segmentation
 
-Medical image segmentation is an important computer vision task in which individual pixels are classified into meaningful anatomical regions.
+---
 
-HepatoSeg focuses on three segmentation classes:
+## Table of Contents
 
-| Class ID | Description |
+- [Overview](#overview)
+- [Objectives](#objectives)
+- [Dataset](#dataset)
+- [Data Preprocessing](#data-preprocessing)
+- [Model Architecture](#model-architecture)
+- [Training Methodology](#training-methodology)
+- [Evaluation](#evaluation)
+- [Project Structure](#project-structure)
+- [Technology Stack](#technology-stack)
+- [Current Progress](#current-progress)
+- [Future Improvements](#future-improvements)
+- [Limitations](#limitations)
+- [Disclaimer](#disclaimer)
+
+## Overview
+
+Liver tumors are important targets in medical image analysis. Accurate segmentation of the liver and its tumors from CT scans can support quantitative research and the development of computer-assisted imaging systems.
+
+HeptatoSeg approaches this problem as a three-class semantic segmentation task.
+
+Each pixel is assigned one of the following labels:
+
+| Class | Label | Description |
+|---|---:|---|
+| Background | 0 | Everything outside the liver |
+| Liver | 1 | Liver tissue |
+| Tumor | 2 | Tumor regions within the liver |
+
+The primary objective is to develop a segmentation model that accurately identifies both liver boundaries and comparatively smaller tumor regions.
+
+## Objectives
+
+- Develop a U-Net-based segmentation model using PyTorch.
+- Perform preprocessing of 3D CT volumes and segmentation masks.
+- Investigate the effect of severe class imbalance on tumor segmentation.
+- Evaluate segmentation performance using Dice Similarity Coefficient and Intersection over Union.
+- Use patient-wise data splitting to reduce data leakage.
+- Investigate dataset overlap and orientation consistency before combining datasets.
+- Improve tumor segmentation while controlling false-positive predictions.
+
+## Dataset
+
+HeptatoSeg uses two liver CT segmentation datasets.
+
+### 1. Primary Dataset — LiTS
+
+The primary dataset is based on the Liver Tumor Segmentation Challenge (LiTS).
+
+- 51 matched CT volumes and segmentation masks were used in the original preprocessing workflow.
+- Contains liver and tumor annotations.
+- Used for initial model development and baseline evaluation.
+
+### 2. Secondary Dataset — Medical Segmentation Decathlon (MSD), Task03 Liver
+
+The secondary dataset is the Task03 Liver dataset.
+
+- 123 CT volumes and corresponding segmentation masks.
+- 110 tumor-positive cases and 13 liver-only cases.
+- Intended to supplement the primary dataset and improve tumor representation.
+
+**Important:** The MSD Task03 Liver dataset is derived from the LiTS cohort. Therefore, the two datasets may contain overlapping patients. A patient-level overlap audit is required before combining them for training.
+
+The secondary dataset is not assumed to provide 123 independent additional patients.
+
+### Dataset Availability
+
+The datasets are not included in this repository. Users must obtain access to the original datasets and comply with their respective terms of use.
+
+## Data Preprocessing
+
+The preprocessing pipeline converts volumetric CT data into 2D slices suitable for U-Net training.
+
+Current preprocessing workflow includes:
+
+1. Loading CT volumes and segmentation masks.
+2. Validating image and mask geometry.
+3. Extracting 2D slices from 3D volumes.
+4. Clipping CT intensities to the range [-200, 250] HU.
+5. Normalizing image intensities to [0, 1].
+6. Resizing images to 256 × 256 pixels.
+7. Resizing segmentation masks using nearest-neighbor interpolation.
+8. Preserving segmentation labels 0, 1, and 2.
+9. Storing processed images and masks in HDF5 format.
+
+### Processed Dataset Files
+
+| File | Description |
 |---|---|
-| 0 | Background |
-| 1 | Liver |
-| 2 | Tumor |
+| `liver_processed.h5` | Primary processed dataset |
+| `hepatoseg_secondary.h5` | Secondary processed dataset |
 
-The project uses CT volumes and their corresponding segmentation masks in NIfTI (`.nii`) format.
-
-## Project Pipeline
-
-```text
-CT Volumes + Segmentation Masks
-              |
-              v
-      Data Exploration
-              |
-              v
-    CT Image Preprocessing
-  - Intensity clipping
-  - Normalization
-  - 256 x 256 resizing
-              |
-              v
-     2D Slice Extraction
-              |
-              v
-    Patient-Level Data Split
-          80:20
-              |
-              v
-       2D U-Net Model
-              |
-              v
-    Liver and Tumor Prediction
-              |
-              v
-       Model Evaluation
-       - Dice Score
-       - IoU Score
-              |
-              v
-       Grad-CAM Explainability
-```
-
-## Technologies Used
-
-- **Python** – Core programming language
-- **PyTorch** – Deep learning model development
-- **U-Net** – Medical image segmentation architecture
-- **NumPy** – Numerical operations
-- **OpenCV** – Image resizing and preprocessing
-- **NiBabel** – Reading NIfTI medical imaging files
-- **HDF5 (h5py)** – Processed dataset storage
-- **Matplotlib** – CT image and segmentation visualization
-- **Kaggle Notebooks** – Development and GPU training environment
+The HDF5 files are generated during preprocessing and are not committed to the repository.
 
 ## Model Architecture
 
-HepatoSeg uses a 2D U-Net architecture consisting of:
+HeptatoSeg uses a 2D U-Net architecture implemented in PyTorch.
 
-**1. Encoder**
-- Extracts hierarchical features from CT images.
-- Uses convolutional blocks, batch normalization, ReLU activation, and max pooling.
+The network consists of:
 
-**2. Bottleneck**
-- Captures deeper image representations.
+- Encoder blocks for extracting spatial features.
+- Double convolution blocks with Batch Normalization and ReLU activation.
+- Max pooling for downsampling.
+- Bottleneck layers for deeper feature extraction.
+- Transposed convolutions for upsampling.
+- Skip connections for preserving spatial information.
+- A final output layer producing three segmentation classes.
 
-**3. Decoder**
-- Reconstructs spatial information through transposed convolutions.
-- Uses skip connections to preserve important spatial features.
+### Architecture Overview
 
-**4. Output Layer**
-- Produces three output channels corresponding to background, liver, and tumor.
+```text
+Input CT Slice (1 × 256 × 256)
+             |
+             v
+       Encoder Blocks
+             |
+             v
+         Bottleneck
+             |
+             v
+       Decoder Blocks
+       + Skip Connections
+             |
+             v
+       Output Layer
+             |
+             v
+    3-Class Segmentation
+             |
+     -------------------
+     |        |        |
+ Background  Liver   Tumor
+```
 
-## Dataset and Preprocessing
+## Training Methodology
 
-The project uses CT volumes and corresponding segmentation masks stored in NIfTI format.
+The initial training pipeline uses:
 
-The preprocessing pipeline includes:
+- PyTorch for model implementation.
+- Adam optimizer.
+- Weighted Cross-Entropy Loss to address class imbalance.
+- Patient-wise training and validation splits.
+- GPU acceleration through Kaggle notebooks.
 
-- Loading CT volumes and segmentation masks.
-- Matching corresponding scans and masks using case IDs.
-- Clipping CT intensity values to an initial window of `[-200, 250]`.
-- Normalizing image intensities.
-- Resizing images to `256 × 256`.
-- Resizing segmentation masks using nearest-neighbor interpolation.
-- Extracting 2D slices containing annotated regions.
-- Saving processed images and masks in HDF5 format.
+The original primary dataset was divided into:
 
-The dataset is split at the case level into training and validation sets to avoid patient-level data leakage.
+| Split | Patients |
+|---|---:|
+| Training | 40 |
+| Validation | 11 |
 
-## Model Training
+The validation patient IDs are kept separate from the training patients.
 
-The initial training configuration includes:
+Tumor segmentation is a major focus because tumor pixels represent a very small proportion of the total image pixels.
 
-| Parameter | Configuration |
+## Evaluation
+
+Model performance is evaluated using:
+
+- Dice Similarity Coefficient (DSC)
+- Intersection over Union (IoU)
+- Precision
+- Recall
+- False-positive analysis
+- Patient-wise evaluation
+
+### Previous Baseline Results
+
+The following results were obtained during an earlier evaluation of the primary dataset.
+
+| Metric | Liver | Tumor |
+|---|---:|---:|
+| Dice Score | 0.9435 | 0.3285 |
+| IoU | 0.8959 | 0.2322 |
+
+These are historical baseline results, not final validated results for the combined datasets.
+
+The relatively low tumor Dice score highlights the difficulty of segmenting small tumor regions and motivates further investigation into class imbalance, false positives, and dataset composition.
+
+## Project Structure
+
+The repository is expected to follow a structure similar to:
+
+```text
+HeptatoSeg/
+│
+├── notebooks/
+│   ├── preprocessing.ipynb
+│   ├── training.ipynb
+│   └── evaluation.ipynb
+│
+├── src/
+│   ├── model.py
+│   ├── preprocessing.py
+│   ├── dataset.py
+│   ├── train.py
+│   └── evaluate.py
+│
+├── checkpoints/
+│   ├── hepatoseg_best.pth
+│   └── hepatoseg_best_tumor.pth
+│
+├── audit/
+│   ├── audit_datasets.py
+│   └── AUDIT_REPORT.md
+│
+├── results/
+│
+├── requirements.txt
+└── README.md
+```
+
+*This is a proposed organizational structure; actual repository files may differ.*
+
+## Technology Stack
+
+| Technology | Purpose |
 |---|---|
-| Architecture | 2D U-Net |
-| Framework | PyTorch |
-| Input channels | 1 |
-| Output classes | 3 |
-| Input resolution | 256 × 256 |
-| Batch size | 8 |
-| Optimizer | Adam |
-| Initial learning rate | 0.001 |
-| Loss function | Cross Entropy + Dice Loss |
-| Initial training epochs | 20 |
+| Python | Programming language |
+| PyTorch | Deep learning framework |
+| NumPy | Numerical computation |
+| SimpleITK | Medical image processing |
+| NiBabel | NIfTI image loading |
+| h5py | HDF5 data storage |
+| OpenCV | Image resizing and processing |
+| Matplotlib | Visualization |
+| scikit-learn | Evaluation and data utilities |
+| Kaggle | GPU-based experimentation |
 
-These are baseline experimental settings and may be adjusted during development.
+## Current Progress
 
-## Evaluation Metrics
-
-The model is intended to be evaluated using:
-
-- **Dice Similarity Coefficient (DSC):** Measures overlap between predicted and ground-truth segmentation regions.
-- **Intersection over Union (IoU):** Measures the intersection relative to the union of predicted and actual regions.
-
-Liver and tumor segmentation performance should be reported separately because tumor regions are typically much smaller than the liver and background.
-
-## Explainable AI
-
-An additional objective is to explore **Grad-CAM (Gradient-weighted Class Activation Mapping)** to visualize image regions that contribute to the model's tumor-related predictions.
-
-This will help inspect model behavior and investigate whether predictions focus on relevant image regions.
-
-Grad-CAM is intended as an interpretability experiment, not as clinical validation or diagnostic evidence.
-
-## Current Development Status
-
-- [x] CT and segmentation mask loading
-- [x] Dataset exploration and label verification
-- [x] CT preprocessing and normalization
-- [x] 2D slice extraction
-- [x] Patient-level training and validation split
-- [x] 2D U-Net architecture implementation
-- [x] Initial training pipeline implementation
-- [x] Complete model training and tuning
-- [x] Prediction visualization
-- [x] Dice and IoU evaluation
-- [ ] Grad-CAM explainability implementation
+- [x] Primary LiTS dataset preprocessing.
+- [x] Initial 2D U-Net implementation.
+- [x] Three-class segmentation.
+- [x] Primary dataset patient-wise validation.
+- [x] Initial liver and tumor baseline evaluation.
+- [x] Secondary MSD Task03 Liver dataset preprocessing.
+- [x] Secondary dataset geometry validation.
+- [ ] Complete cross-dataset patient overlap audit.
+- [ ] Verify orientation and preprocessing compatibility.
+- [ ] Finalize leakage-safe combined dataset split.
+- [ ] Re-evaluate existing baseline checkpoints.
+- [ ] Improve tumor segmentation performance.
+- [ ] Perform final patient-wise evaluation.
 
 ## Future Improvements
 
-- Improve tumor segmentation under class imbalance.
-- Experiment with alternative U-Net configurations.
-- Investigate Attention U-Net architectures.
-- Improve segmentation performance through data augmentation.
-- Explore Grad-CAM-based model interpretation.
-- Compare segmentation performance across model architectures.
+Planned improvements include:
 
-## Project Objective
+1. **Dataset Integration:** Safely combine primary and secondary datasets after overlap and orientation verification.
+2. **Class Imbalance:** Investigate improved loss functions and sampling strategies for underrepresented tumor pixels.
+3. **Tumor Segmentation:** Improve tumor Dice and IoU while reducing false-positive predictions.
+4. **Model Evaluation:** Perform detailed patient-wise and case-level error analysis.
+5. **Reproducibility:** Improve preprocessing, training, and evaluation pipelines.
+6. **Generalization:** Investigate model performance across different CT volumes and dataset sources.
 
-HepatoSeg aims to explore how deep learning and explainable AI can be applied to medical image segmentation, with a particular focus on identifying liver and tumor regions in CT scans.
+## Limitations
 
-**Note:** This is an experimental research and learning project. It is not intended for clinical diagnosis or medical decision-making.
+- Tumor segmentation remains more challenging than liver segmentation.
+- Tumor annotations occupy a small proportion of the total image pixels.
+- Cross-dataset overlap and orientation compatibility require verification.
+- Previously reported baseline metrics should not be interpreted as clinical performance.
+- The project is an experimental research implementation and is not intended for clinical diagnosis.
+
+## Disclaimer
+
+HeptatoSeg is an educational and research-oriented deep learning project.
+
+It is not a medical device and should not be used for clinical diagnosis, treatment planning, or independent medical decision-making.
+
+## Acknowledgements
+
+- Liver Tumor Segmentation Challenge (LiTS).
+- Medical Segmentation Decathlon (MSD).
+- PyTorch and the open-source medical imaging community.
+
+---
+
+**HeptatoSeg — Exploring Deep Learning for Liver and Tumor Segmentation.**
